@@ -552,6 +552,57 @@ class TestRewriteRules(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_rule15_is_distinct_from_nullable_outer_join_and_null_checks(self) -> None:
+        conn = multi_rule_schema_conn()
+        try:
+            for predicate in ("r.opt IS NOT r.y", "r.opt IS r.y", "r.y IS NOT r.opt", "r.y IS r.opt"):
+                nullable = scan_sql_text(
+                    conn,
+                    f"SELECT r.opt FROM r WHERE {predicate}",
+                    rules="rule15",
+                )
+                with self.subTest(predicate=predicate):
+                    self.assertEqual(len(nullable), 1)
+                    self.assertFalse(nullable[0].allowed)
+                    self.assertEqual(nullable[0].rule, "rule15")
+                    self.assertEqual(nullable[0].lean_theorem, "")
+                    self.assertIn("nullable", nullable[0].reason.lower())
+
+            for predicate, display in (
+                ("l.id IS NOT rr.y", "l.id IS NOT rr.y"),
+                ("l.id IS rr.y", "l.id IS rr.y"),
+            ):
+                sound = scan_sql_text(
+                    conn,
+                    "SELECT l.id FROM s AS l INNER JOIN r AS rr ON l.id = rr.y "
+                    f"WHERE {predicate}",
+                    rules="rule15",
+                )
+                self.assertEqual(len(sound), 1)
+                self.assertTrue(sound[0].allowed)
+                self.assertEqual(sound[0].rule, "rule15")
+                self.assertEqual(sound[0].lean_theorem, "")
+                self.assertEqual(sound[0].display_expression(), display)
+
+            outer_join = scan_sql_text(
+                conn,
+                "SELECT s.id FROM s LEFT JOIN m ON s.id = m.id "
+                "WHERE m.x IS m.x",
+                rules="rule15",
+            )
+            self.assertEqual(len(outer_join), 1)
+            self.assertFalse(outer_join[0].allowed)
+            self.assertIn("outer join", outer_join[0].reason.lower())
+
+            for sql in (
+                "SELECT m.x FROM m WHERE m.x IS NULL",
+                "SELECT m.x FROM m WHERE m.x IS NOT NULL",
+            ):
+                with self.subTest(sql=sql):
+                    self.assertEqual(scan_sql_text(conn, sql, rules="rule15"), [])
+        finally:
+            conn.close()
+
     def test_rule12_avg_sound_nullable_outer_join_and_expressions(self) -> None:
         conn = multi_rule_schema_conn()
         try:
