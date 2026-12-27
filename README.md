@@ -34,9 +34,19 @@ in a `WHERE`.
 - **Try it in your browser:** [paste a schema and your queries](https://zuhalsicimkaradavut.com/sql-rewrite-scorecard/), nothing to install and nothing sent anywhere
 - **Interactive SQL 3VL Lab:** [https://zuhalsicimkaradavut.com/sql-null/](https://zuhalsicimkaradavut.com/sql-null/) · **10-rule table:** [SCORECARD.md](https://github.com/zuhalsicim/sql-rewrite-scorecard/blob/main/SCORECARD.md) · **Engine & optimizer audit:** [OPTIMIZER_AUDIT.md](https://github.com/zuhalsicim/sql-rewrite-scorecard/blob/main/OPTIMIZER_AUDIT.md)
 - **Install Python package:** `pip install sql-rewrite-scorecard`
-- **GitHub Marketplace Action:** `uses: zuhalsicim/sql-rewrite-scorecard@v1`
+- **GitHub Marketplace Action (`rule01`–`rule15`):** `uses: zuhalsicim/sql-rewrite-scorecard@v1`
 - **Zenodo Archive:** [https://doi.org/10.5281/zenodo.24952531](https://doi.org/10.5281/zenodo.24952531)
 - **Docs & Community:** [Wiki](https://github.com/zuhalsicim/sql-rewrite-scorecard/wiki) · [Discussions](https://github.com/zuhalsicim/sql-rewrite-scorecard/discussions)
+
+## Production Engine & Optimizer Bugs Caught
+
+Differential testing (`engines/compare.py`) and the Lean 4 outer-join audit (`OPTIMIZER_AUDIT.md`) reproduced silent wrong-row bugs in three production SQL engines/optimizers (verified against PostgreSQL 19, DuckDB 2.0.1, and SQLite 3.54.1):
+
+| Engine / Optimizer | Finding | Reference |
+| :--- | :--- | :--- |
+| **`sqlglot` `30.38.0` / `30.41.0`** | 8/8 silent outer-join flips on `NOT NULL` columns (`meta["nonnull"]` not cleared on outer-join nullable side) + 5/1,320 mismatches above `ROLLUP` | [tobymao/sqlglot#9542](https://github.com/tobymao/sqlglot/issues/9542), [tobymao/sqlglot#9562](https://github.com/tobymao/sqlglot/issues/9562) |
+| **`Polars` `2.2.0`** | 33/2,940 wrong-row queries (`join_order` pushes filter onto a dropped column; `HAVING` subquery evaluated before `ROLLUP`/`CUBE` `NULL` total rows) | [engines/README.md](https://github.com/zuhalsicim/sql-rewrite-scorecard/blob/main/engines/README.md) |
+| **`DataFusion` `56.0.0`** | 1/4,040 wrong-row queries (constant `NULL` in `HAVING` pushed below aggregate) | [apache/datafusion#27117](https://github.com/apache/datafusion/pull/27117) |
 
 ## Try It on Your Own Queries
 
