@@ -278,6 +278,17 @@ Thanks to everyone who has added SQL rules, tests, proofs, and examples to this 
 
 If this caught a bug in your queries or you want to help unlock automatic CodeRabbit PR reviews (requires 10 stars), starring the repository helps.
 
+## Related Verification and Scientific Tools
+
+| Repository | What it checks or simulates | Live / Docs |
+| :--- | :--- | :--- |
+| [invaria](https://github.com/zuhalsicim/invaria) | Python verification library catching silent float32/bf16/TF32, conservation, adjoint, and statistical-power failures (`SARIF 2.1.0`, `SimulationDAG`) | [Blackwell sm_120 Atlas](https://zuhalsicimkaradavut.com/blackwell-atlas/) |
+| [vericore](https://github.com/zuhalsicim/vericore) | Zero-dependency verification kernel pairing 861 constructive Lean 4 theorems with 13 safe Rust crates and a C11/C++20 header | [Interactive Lab](https://zuhalsicimkaradavut.com/vericore/) |
+| [tenant-guard](https://github.com/zuhalsicim/tenant-guard) | PostgreSQL 16 Row-Level Security (`FORCE ROW LEVEL SECURITY`) + Keycloak JWKS multi-tenant isolation harness (0/252 leaks) | [Repo](https://github.com/zuhalsicim/tenant-guard) |
+| [when-tests-pass](https://github.com/zuhalsicim/when-tests-pass) | Interactive Rust-to-WASM invariant mysteries and `pytest --invariants` checks for bugs that survive green CI | [Browser Bench](https://zuhalsicimkaradavut.com/when-tests-pass/) |
+| [tunnel-taught](https://github.com/zuhalsicim/tunnel-taught) | 2D/3D lattice-Boltzmann wind tunnel on NVIDIA Warp and browser WebGPU (`arXiv:2612.35076`) | [Play in Browser](https://zuhalsicimkaradavut.com/tunnel-taught/) |
+| [prob-consistency-guard](https://github.com/zuhalsicim/prob-consistency-guard) | Exact 128-bit rational probability interval propagator in zero-unsafe Rust with 71 constructive Lean 4 proofs | [Repo](https://github.com/zuhalsicim/prob-consistency-guard) |
+
 ## Citation and License
 
 Citation metadata is in [CITATION.cff](https://github.com/zuhalsicim/sql-rewrite-scorecard/blob/main/CITATION.cff) (DOI: [10.5281/zenodo.24952531](https://doi.org/10.5281/zenodo.24952531)).
