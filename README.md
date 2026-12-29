@@ -3,6 +3,7 @@
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18874/badge)](https://www.bestpractices.dev/projects/18874)
 
 <p>
+  <a href="https://github.com/zuhalsicim/sql-rewrite-scorecard/stargazers"><img src="https://img.shields.io/github/stars/zuhalsicim/sql-rewrite-scorecard?style=social" alt="GitHub Stars"></a>
   <a href="https://github.com/marketplace/actions/sql-3vl-rewrite-guard"><img src="https://img.shields.io/badge/GitHub%20Marketplace-SQL%203VL%20Rewrite%20Guard-blue?logo=github" alt="GitHub Marketplace"></a>
   <a href="https://github.com/zuhalsicim/sql-rewrite-scorecard/releases/latest"><img src="https://img.shields.io/github/v/release/zuhalsicim/sql-rewrite-scorecard" alt="Latest Release"></a>
   <a href="https://github.com/zuhalsicim/sql-rewrite-scorecard/actions/workflows/ci.yml"><img src="https://github.com/zuhalsicim/sql-rewrite-scorecard/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -36,9 +37,9 @@ in a `WHERE`.
 - **Try it in your browser:** [paste a schema and your queries](https://zuhalsicimkaradavut.com/sql-rewrite-scorecard/), nothing to install and nothing sent anywhere · **HF Space:** [SQL Rewrite Scorecard Live](https://huggingface.co/spaces/ZuhalSicim/sql-rewrite-scorecard-live)
 - **Interactive SQL 3VL Lab:** [https://zuhalsicimkaradavut.com/sql-null/](https://zuhalsicimkaradavut.com/sql-null/) · **10-rule table:** [SCORECARD.md](https://github.com/zuhalsicim/sql-rewrite-scorecard/blob/main/SCORECARD.md) · **Engine & optimizer audit:** [OPTIMIZER_AUDIT.md](https://github.com/zuhalsicim/sql-rewrite-scorecard/blob/main/OPTIMIZER_AUDIT.md)
 - **Install Python package:** `pip install sql-rewrite-scorecard`
-- **GitHub Marketplace Action (`rule01`–`rule15`):** `uses: zuhalsicim/sql-rewrite-scorecard@v1`
+- **GitHub Marketplace Action (`rule01` to `rule16`):** `uses: zuhalsicim/sql-rewrite-scorecard@v1`
 - **Zenodo Archive:** [https://doi.org/10.5281/zenodo.24952531](https://doi.org/10.5281/zenodo.24952531)
-- **Docs & Community:** [Wiki](https://github.com/zuhalsicim/sql-rewrite-scorecard/wiki) · [Discussions](https://github.com/zuhalsicim/sql-rewrite-scorecard/discussions)
+- **Docs & Community:** [Wiki](https://github.com/zuhalsicim/sql-rewrite-scorecard/wiki) · [Discussions](https://github.com/zuhalsicim/sql-rewrite-scorecard/discussions) · Optional: starring the repo helps reach 10 stars to unlock automatic CodeRabbit reviews on contributor PRs.
 
 ## Production Engine & Optimizer Bugs Caught
 
