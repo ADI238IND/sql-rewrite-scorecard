@@ -29,7 +29,10 @@ jobs:
           IMAGE_GHCR="ghcr.io/zuhalsicim/sql-rewrite-scorecard"
           echo "IMAGE_GHCR=${IMAGE_GHCR}" >> "$GITHUB_ENV"
 
-          docker build \
+          docker buildx build \
+            --load \
+            --provenance=false \
+            --sbom=false \
             --label "org.opencontainers.image.version=${PKG_VERSION}" \
             -t "${IMAGE_GHCR}:latest" \
             -t "${IMAGE_GHCR}:${PKG_VERSION}" \
