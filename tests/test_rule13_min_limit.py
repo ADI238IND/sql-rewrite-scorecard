@@ -1,7 +1,7 @@
 # Copyright 2026 Zuhal Karadavut
 # SPDX-License-Identifier: Apache-2.0
 
-"""Unit tests for Rule 13: MIN(x) vs ORDER BY x ASC LIMIT 1 when x can be NULL."""
+"""Unit tests for Rule 13: MIN(x) vs ORDER BY x ASC LIMIT 1 / FETCH FIRST 1 ROW ONLY."""
 
 from __future__ import annotations
 
@@ -109,6 +109,61 @@ class TestRule13MinLimit(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_fetch_first_row_only(self) -> None:
+        conn = multi_rule_schema_conn()
+        try:
+            for fetch_clause in (
+                "FETCH FIRST 1 ROW ONLY",
+                "FETCH FIRST 1 ROWS ONLY",
+                "FETCH NEXT 1 ROW ONLY",
+                "FETCH NEXT 1 ROWS ONLY",
+            ):
+                nullable = scan_sql_text(
+                    conn,
+                    f"SELECT m.note FROM m ORDER BY m.note ASC {fetch_clause}",
+                    rules="rule13",
+                )
+                self.assertEqual(len(nullable), 1, fetch_clause)
+                self.assertFalse(nullable[0].allowed, fetch_clause)
+            not_null = scan_sql_text(
+                conn,
+                "SELECT m.x FROM m ORDER BY m.x ASC OFFSET 0 FETCH NEXT 1 ROW ONLY",
+                rules="rule13",
+            )
+            self.assertEqual(len(not_null), 1)
+            self.assertTrue(not_null[0].allowed)
+            self.assertEqual(not_null[0].lean_theorem, "rule13_sound_not_null")
+            nulls_last = scan_sql_text(
+                conn,
+                "SELECT m.note FROM m ORDER BY m.note ASC NULLS LAST OFFSET 0 ROWS FETCH FIRST 1 ROW ONLY",
+                rules="rule13",
+            )
+            self.assertEqual(len(nulls_last), 1)
+            self.assertTrue(nulls_last[0].allowed)
+            self.assertEqual(nulls_last[0].rule, "rule13")
+
+            for sql in ("SELECT m.note FROM m ORDER BY m.note ASC FETCH FIRST 1 ROW WITH TIES",
+                        "SELECT m.note FROM m ORDER BY m.note ASC OFFSET 1 ROW FETCH FIRST 1 ROW ONLY"):
+                self.assertEqual(scan_sql_text(conn, sql, rules="rule13"), [], sql)
+        finally:
+            conn.close()
+
+
+    def test_fetch_alias_is_not_a_fetch_clause(self) -> None:
+        conn = multi_rule_schema_conn()
+        try:
+            for sql in (
+                "SELECT m.note AS fetch FROM m ORDER BY m.note ASC LIMIT 1",
+                "SELECT m.note fetch FROM m ORDER BY m.note ASC LIMIT 1",
+                "SELECT m.note AS fetch FROM m ORDER BY m.note ASC "
+                "FETCH FIRST 1 ROW ONLY",
+            ):
+                findings = scan_sql_text(conn, sql, rules="rule13")
+                self.assertEqual(len(findings), 1, sql)
+                self.assertFalse(findings[0].allowed, sql)
+                self.assertEqual(findings[0].rule, "rule13", sql)
+        finally:
+            conn.close()
 
 if __name__ == "__main__":
     unittest.main()
