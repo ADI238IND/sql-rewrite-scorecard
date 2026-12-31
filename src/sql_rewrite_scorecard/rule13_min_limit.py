@@ -100,12 +100,13 @@ def _parse_first_order_item(branch_tokens: list[Token]) -> tuple[list[Token], bo
     return unwrap_parens(item), is_asc, has_nulls_last
 
 def _resolve_order_alias(branch_tokens: list[Token], order_tokens: list[Token],) -> tuple[list[Token], bool]:
-    """Resolve an unqualified ORDER BY alias, blocking uncertain bindings."""
-    if len(order_tokens) != 1 or order_tokens[0][0] not in ("WORD", "IDENT"):
+    """Resolve an ORDER BY alias or integer position, blocking uncertain bindings."""
+    ordinal = len(order_tokens) == 1 and order_tokens[0][0] == "NUM" and order_tokens[0][1].isdigit()
+    if not ordinal and (len(order_tokens) != 1 or order_tokens[0][0] not in ("WORD", "IDENT")):
         return order_tokens, False
 
     if not is_word(branch_tokens, 0, "SELECT"):
-        return order_tokens, False
+        return order_tokens, ordinal
 
     name = order_tokens[0][1].lower()
     start = 1
@@ -132,7 +133,9 @@ def _resolve_order_alias(branch_tokens: list[Token], order_tokens: list[Token],)
     alias_found = False
     has_wildcard = False
 
-    for item in split_top_level_commas(branch_tokens[start:end]):
+    for position, item in enumerate(split_top_level_commas(branch_tokens[start:end]), start=1):
+        if not item:
+            return order_tokens, True
         if item[-1] == ("OTHER", "*"):
             has_wildcard = True
 
@@ -162,6 +165,14 @@ def _resolve_order_alias(branch_tokens: list[Token], order_tokens: list[Token],)
             alias = value
             target = item[:-1]
 
+        if ordinal:
+            # A wildcard expands to an unknown number of output columns.
+            if has_wildcard:
+                return order_tokens, True
+            if str(position) == name.lstrip("0"):
+                return target, False
+            continue
+
         if alias is not None:
             if alias.lower() == name:
                 alias_found = True
@@ -172,7 +183,7 @@ def _resolve_order_alias(branch_tokens: list[Token], order_tokens: list[Token],)
                 matches.append(item)
 
     if not alias_found:
-        return order_tokens, False
+        return order_tokens, ordinal
 
     if (
         has_wildcard
@@ -229,7 +240,7 @@ def check_rule13_min_limit(
             stmt_sql,
             label,
             False,
-            f"Blocked: ORDER BY alias {label} cannot be resolved "
+            f"Blocked: ORDER BY {'position' if expr_tokens[0][0] == 'NUM' else 'alias'} {label} cannot be resolved "
             "to an unambiguous column.",
             "rule13_unsound_nullable",
         )
