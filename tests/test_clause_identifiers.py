@@ -44,6 +44,24 @@ class TestClauseIdentifiers(unittest.TestCase):
                             tail = f" FROM t WHERE {guard} AND x IS NOT NULL AND y = {param}{suffix}"
                             self.check_count(tail, {"case": 1, param[1:]: 2}, safe=not suffix)
 
+    def test_sqlite_parameter_names_stay_intact(self) -> None:
+        params = (
+            ":€order", "@x€limit", "#order", "$ns::€group",
+            "$tag(;)", "$tag(--)", "$tag(a(order)", "$tag(a\u00a0;)",
+        )
+        for param in params:
+            for suffix in ("", " OR y = 11"):
+                with self.subTest(param=param, suffix=suffix):
+                    tail = f" FROM t WHERE x IS NOT NULL AND y = {param}{suffix}"
+                    self.check_count(tail, {param[1:]: 2}, safe=not suffix)
+
+    def test_non_ascii_column_name_does_not_end_where(self) -> None:
+        for name in ("price€order", "lımıt", "unıon", "ıntersect"):
+            self.conn.execute(f'ALTER TABLE t ADD COLUMN "{name}" INT DEFAULT 2')
+            for suffix in ("", " OR y = 11"):
+                with self.subTest(name=name, suffix=suffix):
+                    self.check_count(f" FROM t WHERE x IS NOT NULL AND {name} = 2{suffix}", {}, safe=not suffix)
+
     def test_numeric_literals_and_numbered_parameters_before_or(self) -> None:
         for value in ("2.", "2. /* decimal */", "2.0", "2.e0", ":1", "@2", "$3"):
             with self.subTest(value=value):

@@ -18,10 +18,12 @@ TOKEN_RE = re.compile(
     | (?P<DQUOTE>"(?:[^"]|"")*")
     | (?P<BQUOTE>`(?:[^`]|``)*`)
     | (?P<BRACKET>\[[^\]]*\])
-    | (?P<BIND_NAME>(?<=[:@$])[0-9][\w$]*)  # Keep the name in :1order together.
+    # A Tcl-style parameter suffix may contain a semicolon or comment marker.
+    | (?P<TCL_BIND>(?:(?<!:):|[@$#])(?:[\w$\x80-\U0010ffff]|::)+\([^\t-\r )]*\))
+    | (?P<BIND_NAME>(?<=[:@$#])[0-9][\w$\x80-\U0010ffff]*)
     | (?P<NUM>[0-9]+(?:\.[0-9]*)?)
     | (?P<OP>==|<>|!=|<=|>=|=|<|>)
-    | (?P<WORD>[^\W\d][\w$]*)
+    | (?P<WORD>[A-Za-z_\x80-\U0010ffff][\w$\x80-\U0010ffff]*)
     | (?P<PUNCT>[(),;.])
     | (?P<OTHER>.)
     """,
@@ -107,9 +109,12 @@ def is_word(tokens: list[Token], idx: int, *words: str) -> bool:
     if idx >= len(tokens):
         return False
     kind, val = tokens[idx]
-    if kind != "WORD" or val.upper() not in words:
+    # SQLite folds ASCII only. Uppercasing a column like lımıt can invent a keyword.
+    if kind != "WORD" or not val.isascii() or val.upper() not in words:
         return False
-    return idx == 0 or tokens[idx - 1] not in (("PUNCT", "."), ("OTHER", ":"), ("OTHER", "@"), ("OTHER", "$"))
+    return idx == 0 or tokens[idx - 1] not in (
+        ("PUNCT", "."), ("OTHER", ":"), ("OTHER", "@"), ("OTHER", "$"), ("OTHER", "#")
+    )
 
 
 def is_punct(tokens: list[Token], idx: int, ch: str) -> bool:
