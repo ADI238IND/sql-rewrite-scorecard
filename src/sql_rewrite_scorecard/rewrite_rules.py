@@ -38,6 +38,7 @@ from sql_rewrite_scorecard.tokens import (
     is_word,
     parse_simple_comparison,
     split_top_level_commas,
+    top_level_positions,
     unwrap_parens,
 )
 
@@ -507,22 +508,7 @@ def _parse_is_distinct_predicate(
     if not unwrapped:
         return None
 
-    depth = 0
-    case_nesting = 0
-    is_positions: list[int] = []
-    for idx in range(len(unwrapped)):
-        if is_punct(unwrapped, idx, "("):
-            depth += 1
-        elif is_punct(unwrapped, idx, ")"):
-            depth = max(0, depth - 1)
-        elif depth == 0:
-            if is_word(unwrapped, idx, "CASE"):
-                case_nesting += 1
-            elif is_word(unwrapped, idx, "END"):
-                case_nesting = max(0, case_nesting - 1)
-            elif case_nesting == 0 and is_word(unwrapped, idx, "IS"):
-                is_positions.append(idx)
-
+    is_positions = [idx for idx in top_level_positions(unwrapped) if is_word(unwrapped, idx, "IS")]
     if len(is_positions) != 1:
         return None
     idx = is_positions[0]
