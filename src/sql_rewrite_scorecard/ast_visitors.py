@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from sql_rewrite_scorecard.models import JoinNode, NotInSite, QueryAnalysis, SourceRef, Token
+from sql_rewrite_scorecard.sqlite_names import sqlite_alias_key
 from sql_rewrite_scorecard.subquery_sites import (
     collect_not_in_sites_with,
     extract_lhs_column_ref,
@@ -36,14 +37,14 @@ _ON_STOP_KEYWORDS = CLAUSE_STOP_KEYWORDS | frozenset({"VALUES", "SET"})
 def parse_optional_alias(tokens: list[Token], idx: int) -> tuple[str | None, int]:
     if is_word(tokens, idx, "AS"):
         if idx + 1 < len(tokens) and tokens[idx + 1][0] in ("WORD", "IDENT"):
-            return tokens[idx + 1][1].lower(), idx + 2
+            return sqlite_alias_key(tokens[idx + 1][1]), idx + 2
         raise ValueError("Expected alias after AS.")
     if idx < len(tokens):
         kind, val = tokens[idx]
         if kind == "IDENT":
-            return val.lower(), idx + 1
+            return sqlite_alias_key(val), idx + 1
         if kind == "WORD" and val.upper() not in NON_ALIAS_KEYWORDS:
-            return val.lower(), idx + 1
+            return sqlite_alias_key(val), idx + 1
     return None, idx
 
 

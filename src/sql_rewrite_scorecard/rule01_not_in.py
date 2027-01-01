@@ -19,13 +19,14 @@ from sql_rewrite_scorecard.nullability import (
     unverified_projection,
 )
 from sql_rewrite_scorecard.rule01_outer_filter import allowed_column_decision
+from sql_rewrite_scorecard.sqlite_names import sqlite_alias_key
 from sql_rewrite_scorecard.subquery_sites import is_ref_filtered_not_null
 from sql_rewrite_scorecard.tokens import tokenize_sql
 
 
 def _owning_scope(table: str, alias: str | None, scopes: tuple[JoinNode, ...]) -> JoinNode | None:
     """Return the innermost query whose FROM clause names the table."""
-    alias_key = alias.lower() if alias is not None else None
+    alias_key = sqlite_alias_key(alias) if alias is not None else None
     for scope in scopes:
         if any(ref[1] is not None and matches_source(ref, table.lower(), alias_key) for ref in scope.sources):
             return scope
@@ -92,7 +93,7 @@ def _check_query_outer_join(
         )
 
     outer_table_key = outer_table.lower()
-    outer_alias_key = outer_alias.lower() if outer_alias is not None else None
+    outer_alias_key = sqlite_alias_key(outer_alias) if outer_alias is not None else None
     outer_label = f"{outer_alias}.{outer_column}" if outer_alias is not None else f"{outer_table}.{outer_column}"
 
     if not any(matches_source(ref, outer_table_key, outer_alias_key) for ref in analysis.outer.sources):
@@ -111,7 +112,7 @@ def _check_query_outer_join(
         )
 
     inner_table_key = inner_table.lower()
-    inner_alias_key = inner_alias.lower() if inner_alias is not None else None
+    inner_alias_key = sqlite_alias_key(inner_alias) if inner_alias is not None else None
     inner_label = f"{inner_alias}.{inner_column}" if inner_alias is not None else f"{inner_table}.{inner_column}"
 
     if not analysis.not_in_subqueries:
@@ -279,7 +280,7 @@ def _check_never_null_subquery(
         return GateDecision(
             False, f"Blocked: {label} is nullable; NOT IN to NOT EXISTS is unsound under SQL three-valued logic."
         )
-    alias_key = alias.lower() if alias is not None else None
+    alias_key = sqlite_alias_key(alias) if alias is not None else None
     if any(matches_source(ref, table.lower(), alias_key) for ref in scope.null_extended):
         return GateDecision(
             False,
@@ -390,7 +391,7 @@ def evaluate_not_in_site(
                     matches_source(
                         ref,
                         outer_table.lower(),
-                        outer_alias.lower() if outer_alias is not None else None,
+                        sqlite_alias_key(outer_alias) if outer_alias is not None else None,
                     )
                     for ref in outer_scope.null_extended
                 )
@@ -398,7 +399,7 @@ def evaluate_not_in_site(
                     matches_source(
                         ref,
                         inner_table.lower(),
-                        inner_alias.lower() if inner_alias is not None else None,
+                        sqlite_alias_key(inner_alias) if inner_alias is not None else None,
                     )
                     for ref in inner_scope.null_extended
                 )

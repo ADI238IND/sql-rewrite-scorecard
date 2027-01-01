@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from sql_rewrite_scorecard.ast_visitors import parse_join_op, parse_optional_alias, skip_join_condition
 from sql_rewrite_scorecard.models import JoinNode, Token
 from sql_rewrite_scorecard.nullability import is_shadowed_bool_column, unverified_projection
+from sql_rewrite_scorecard.sqlite_names import ref_key
 from sql_rewrite_scorecard.subquery_sites import parse_bare_column_ref
 from sql_rewrite_scorecard.tokens import (
     FROM_STOP_KEYWORDS,
@@ -55,9 +56,8 @@ def parse_schema_column_ref(
     ref = parse_bare_column_ref(unwrapped)
     if ref is None:
         return None
-    qual, col = ref
     schema = unwrapped[0][1].lower() if len(unwrapped) == 5 else None
-    return schema, (qual.lower() if qual is not None else None), col.lower()
+    return schema, *ref_key(ref)
 
 
 def _at_from_boundary(tokens: list[Token], pos: int, end: int) -> bool:

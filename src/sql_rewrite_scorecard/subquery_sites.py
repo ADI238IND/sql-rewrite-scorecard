@@ -12,6 +12,7 @@ from functools import partial
 from sql_rewrite_scorecard.models import ColumnRef, JoinNode, NotInSite, QueryAnalysis, Token
 from sql_rewrite_scorecard.rule01_outer_filter import where_conjunct_spans
 from sql_rewrite_scorecard.select_targets import non_null_select_target
+from sql_rewrite_scorecard.sqlite_names import ref_key, sqlite_alias_key
 from sql_rewrite_scorecard.tokens import (
     FROM_STOP_KEYWORDS,
     JOIN_START_KEYWORDS,
@@ -136,7 +137,7 @@ def is_ref_filtered_not_null(
     """
     column_key = column.lower()
     table_key = table.lower()
-    alias_key = alias.lower() if alias is not None else None
+    alias_key = sqlite_alias_key(alias) if alias is not None else None
     for qual, name in filter_refs:
         if name.lower() != column_key:
             continue
@@ -144,7 +145,7 @@ def is_ref_filtered_not_null(
             if source_count == 1:
                 return True
             continue
-        qual_key = qual.lower()
+        qual_key = sqlite_alias_key(qual)
         if alias_key is not None:
             if qual_key == alias_key:
                 return True
@@ -218,14 +219,9 @@ def _not_null_guard_end(tokens: list[Token], pos: int, lhs_ref: ColumnRef, end: 
     if not (is_word(tokens, end - 3, "IS") and is_word(tokens, end - 2, "NOT") and is_word(tokens, end - 1, "NULL")):
         return None
     guard_ref = parse_bare_column_ref(tokens[pos + 1 : end - 3])
-    if guard_ref is None or _ref_key(guard_ref) != _ref_key(lhs_ref):
+    if guard_ref is None or ref_key(guard_ref) != ref_key(lhs_ref):
         return None
     return end
-
-
-def _ref_key(ref: ColumnRef) -> tuple[str | None, str]:
-    qual, col = ref
-    return (qual.lower() if qual is not None else None, col.lower())
 
 
 def _match_not_in(
