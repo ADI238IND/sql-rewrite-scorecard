@@ -10,7 +10,6 @@ import sqlite3
 from sql_rewrite_scorecard.ast_visitors import analyze_query_tokens, collect_not_in_sites, format_ref
 from sql_rewrite_scorecard.models import COALESCE, CONSTANT, COUNT_STAR, ColumnRef, GateDecision, JoinNode, NotInSite
 from sql_rewrite_scorecard.nullability import (
-    IDENT_RE,
     binding_scope,
     column_collation,
     matches_source,
@@ -79,10 +78,8 @@ def _check_query_outer_join(
     With outer_guarded, a null-extended outer column is fine (see allow_not_in_to_not_exists).
     With inner_filtered_not_null, a top-level WHERE filter removes NULLs from the subquery column.
     """
-    if outer_alias is not None and IDENT_RE.fullmatch(outer_alias) is None:
-        raise ValueError(f"Invalid identifier {outer_alias}")
-    if inner_alias is not None and IDENT_RE.fullmatch(inner_alias) is None:
-        raise ValueError(f"Invalid identifier {inner_alias}")
+    # Aliases are only compared with parsed sources. Only physical table and
+    # column names go through identifier validation for schema lookups.
     try:
         tokens = tokenize_sql(query)
         analysis = analyze_query_tokens(tokens)

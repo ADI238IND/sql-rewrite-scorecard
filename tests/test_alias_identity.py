@@ -9,8 +9,69 @@ from contextlib import closing
 
 from schema_gate import scan_sql_text
 
+from sql_rewrite_scorecard.subquery_sites import extract_select_target
+from sql_rewrite_scorecard.tokens import tokenize_sql
+
 
 class AliasIdentityTests(unittest.TestCase):
+    def test_not_in_matches_both_aliases_and_checks_null_extension(self) -> None:
+        with closing(sqlite3.connect(":memory:")) as conn:
+            conn.executescript("CREATE TABLE b(x INT NOT NULL); INSERT INTO b VALUES (3);")
+            for outer, inner in (('"K"', "k"), ("k", '"K"')):
+                with self.subTest(outer=outer):
+                    query = f"SELECT {outer}.x FROM b AS {outer}"
+                    predicate = f" WHERE {outer}.x NOT IN (SELECT {inner}.x FROM b AS {inner})"
+                    simple = scan_sql_text(conn, query + predicate, rules="rule01")
+                    self.assertEqual([f.allowed for f in simple], [True])
+                    joined = f"SELECT {outer}.x FROM b AS {inner} LEFT JOIN b AS {outer} ON 0"
+                    findings = scan_sql_text(conn, joined + predicate, rules="rule01")
+                    self.assertEqual([f.allowed for f in findings], [False])
+                    self.assertIn("null-extended", findings[0].reason)
+
+    def test_local_cte_shadows_outer_alias(self) -> None:
+        with closing(sqlite3.connect(":memory:")) as conn:
+            conn.executescript(
+                "CREATE TABLE a(x INT); INSERT INTO a VALUES (NULL);"
+                "CREATE TABLE b(x INT NOT NULL); INSERT INTO b VALUES (3);"
+            )
+            sql = 'WITH "K" AS (SELECT * FROM a) SELECT (SELECT 1 FROM "K" WHERE "K".x = "K".x) FROM b AS "K"'
+            self.assertEqual(conn.execute(sql).fetchone(), (None,))
+            self.assertEqual(conn.execute(sql.replace('"K".x = "K".x', '1')).fetchone(), (1,))
+            self.assertEqual([f.allowed for f in scan_sql_text(conn, sql, rules="rule10")], [False])
+
+    def test_postfix_null_tests_are_not_implicit_aliases(self) -> None:
+        for op in ("ISNULL", "notnull"):
+            with self.subTest(op=op):
+                self.assertIsNone(extract_select_target(tokenize_sql(f"SELECT k {op} FROM t")))
+                for alias in (f'"{op}"', f'AS "{op}"', "label"):
+                    self.assertEqual(extract_select_target(tokenize_sql(f"SELECT k {alias} FROM t")), (None, "k"))
+
+    def test_cte_names_stay_distinct_through_select_star(self) -> None:
+        with closing(sqlite3.connect(":memory:")) as conn:
+            conn.executescript(
+                "CREATE TABLE a(x INT); INSERT INTO a VALUES (NULL), (3);"
+                "CREATE TABLE b(x INT NOT NULL); INSERT INTO b VALUES (4);"
+            )
+            prefix = 'WITH k AS (SELECT * FROM a), "K" AS (SELECT * FROM b), c AS (SELECT * FROM K) '
+            for source, safe in (("K", False), ('"K"', True), ("c", False)):
+                with self.subTest(source=source):
+                    sql = prefix + f"SELECT COUNT(s.x) FROM {source} AS s"
+                    self.assertEqual(conn.execute(sql).fetchone(), (1,))
+                    star = prefix + f"SELECT COUNT(*) FROM {source}"
+                    self.assertEqual(conn.execute(star).fetchone(), (1 if safe else 2,))
+                    self.assertEqual([f.allowed for f in scan_sql_text(conn, sql, rules="rule02")], [safe])
+
+    def test_inner_alias_does_not_shadow_outer_reference(self) -> None:
+        with closing(sqlite3.connect(":memory:")) as conn:
+            conn.executescript(
+                "CREATE TABLE a(x INT); INSERT INTO a VALUES (NULL), (3);"
+                "CREATE TABLE b(x INT NOT NULL); INSERT INTO b VALUES (4);"
+            )
+            sql = 'SELECT (SELECT COUNT(k.x) FROM b AS "K") FROM a AS k'
+            self.assertEqual(conn.execute(sql).fetchall(), [(1,)])
+            self.assertEqual(conn.execute(sql.replace("k.x", "*")).fetchall(), [(1,), (1,)])
+            self.assertEqual([f.allowed for f in scan_sql_text(conn, sql, rules="rule02")], [False])
+
     def test_self_join_aliases_fold_ascii_only(self) -> None:
         with closing(sqlite3.connect(":memory:")) as conn:
             conn.executescript("CREATE TABLE a(x INT); INSERT INTO a VALUES (NULL), (3);")

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from sql_rewrite_scorecard.ast_visitors import parse_join_op, parse_optional_alias, skip_join_condition
 from sql_rewrite_scorecard.models import JoinNode, Token
 from sql_rewrite_scorecard.nullability import is_shadowed_bool_column, unverified_projection
-from sql_rewrite_scorecard.sqlite_names import ref_key
+from sql_rewrite_scorecard.sqlite_names import ref_key, sqlite_alias_key
 from sql_rewrite_scorecard.subquery_sites import parse_bare_column_ref
 from sql_rewrite_scorecard.tokens import (
     FROM_STOP_KEYWORDS,
@@ -56,7 +56,7 @@ def parse_schema_column_ref(
     ref = parse_bare_column_ref(unwrapped)
     if ref is None:
         return None
-    schema = unwrapped[0][1].lower() if len(unwrapped) == 5 else None
+    schema = sqlite_alias_key(unwrapped[0][1]) if len(unwrapped) == 5 else None
     return schema, *ref_key(ref)
 
 
@@ -116,11 +116,11 @@ def _collect_from_sources(
             pos = next_pos
         elif tokens[pos][0] in ("WORD", "IDENT"):
             schema: str | None = None
-            table = tokens[pos][1].lower()
+            table = sqlite_alias_key(tokens[pos][1])
             pos += 1
             if pos + 1 < end and is_punct(tokens, pos, ".") and tokens[pos + 1][0] in ("WORD", "IDENT"):
                 schema = table
-                table = tokens[pos + 1][1].lower()
+                table = sqlite_alias_key(tokens[pos + 1][1])
                 pos += 2
             if pos < end and is_punct(tokens, pos, "("):
                 pos = find_matching_paren(tokens, pos) + 1

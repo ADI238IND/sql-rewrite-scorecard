@@ -204,10 +204,10 @@ def parse_table_factor(
     if kind not in ("WORD", "IDENT"):
         raise ValueError(f"Unexpected token {val!r} in FROM clause.")
     pos = idx + 1
-    table_name = val.lower()
+    table_name = sqlite_alias_key(val)
     schema_qualified = False
     if pos + 1 < end and is_punct(tokens, pos, ".") and tokens[pos + 1][0] in ("WORD", "IDENT"):
-        table_name = tokens[pos + 1][1].lower()
+        table_name = sqlite_alias_key(tokens[pos + 1][1])
         pos += 2
         schema_qualified = True
     after_arguments = _skip_brackets(tokens, pos)
@@ -289,7 +289,7 @@ def parse_with_clauses(
         while pos < end:
             if tokens[pos][0] not in ("WORD", "IDENT"):
                 break
-            cte_name = tokens[pos][1].lower()
+            cte_name = sqlite_alias_key(tokens[pos][1])
             pos += 1
             has_col_list = is_punct(tokens, pos, "(")
             if has_col_list:
@@ -333,7 +333,7 @@ def _passthrough_table(tokens, pos, ctes):
     rest = tokens[pos:]
     if len(rest) < 4 or not is_word(rest, 0, "SELECT") or not rest[1][1] == "*" or not is_word(rest, 2, "FROM"):
         return None
-    table = rest[3][1].lower() if rest[3][0] in ("WORD", "IDENT") else None
+    table = sqlite_alias_key(rest[3][1]) if rest[3][0] in ("WORD", "IDENT") else None
     if table is None:
         return None
     tail = rest[4:]
