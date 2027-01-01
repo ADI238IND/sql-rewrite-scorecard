@@ -7,7 +7,7 @@ import unittest
 
 from schema_gate import scan_sql_text
 
-from sql_rewrite_scorecard.tokens import extract_clause_slices, tokenize_sql
+from sql_rewrite_scorecard.tokens import extract_clause_slices, is_case_end, parse_simple_comparison, tokenize_sql
 from tests._helpers import fetch_rows, load_db
 
 
@@ -61,12 +61,40 @@ class TestClauseIdentifiers(unittest.TestCase):
                     self.assertEqual([f.allowed for f in scan_sql_text(self.conn, sql, rules="rule02")], [allowed])
 
     def test_case_parameter_preserves_the_preceding_comparison(self) -> None:
-        for param in (":case", "@case"):
+        for param in (":case", "@case", "$case"):
             with self.subTest(param=param):
                 sql = f"SELECT y FROM t WHERE y = NULL AND x = {param}"
                 self.assertEqual(self.conn.execute(sql, {"case": 3}).fetchall(), [])
                 findings = scan_sql_text(self.conn, sql, rules="rule16")
                 self.assertEqual([(f.outer_column, f.allowed) for f in findings], [("y", False)])
+
+    def test_keyword_shaped_operands_before_case_end(self) -> None:
+        self.conn.execute('ALTER TABLE t ADD COLUMN "match" INT DEFAULT 1')
+        for operand in (":and", "@and", "$and", "t.match", "match", "t.window"):
+            for op, allowed in (("AND", True), ("OR", False)):
+                with self.subTest(operand=operand, op=op):
+                    where = f"WHERE CASE WHEN y > 0 THEN 1 ELSE {operand} END {op} x IS NOT NULL"
+                    sql = f"SELECT COUNT(x) FROM t {where}"
+                    counts = f"SELECT COUNT(x), COUNT(*) FROM t {where}"
+                    self.assertEqual(self.conn.execute(counts, {"and": 1}).fetchone(), (1, 1 if allowed else 2))
+                    self.assertEqual([f.allowed for f in scan_sql_text(self.conn, sql, rules="rule02")], [allowed])
+
+    def test_end_as_operand_and_comparisons_inside_case(self) -> None:
+        self.assertFalse(is_case_end(tokenize_sql("end = 1"), 0))
+        expr = "CASE WHEN end = 1 AND x = 2 THEN 1 ELSE 0 END"
+        comparison = parse_simple_comparison(tokenize_sql(expr + " = 1"))
+        self.assertEqual(comparison, (tokenize_sql(expr), "=", [("NUM", "1")]))
+        self.assertIsNone(parse_simple_comparison(tokenize_sql(expr + " = y = 1")))
+
+    def test_pattern_operators_do_not_end_the_filter(self) -> None:
+        for value, params in (("?", (1,)), (":and", {"and": 1}), ("@case", {"case": 1}), ("1", ())):
+            for op in ("LIKE", "NOT LIKE", "GLOB"):
+                with self.subTest(value=value, op=op):
+                    tail = f" FROM t WHERE x IS NOT NULL AND {value} {op} window OR y = 11"
+                    counts = self.conn.execute("SELECT COUNT(x), COUNT(*)" + tail, params).fetchone()
+                    self.assertNotEqual(*counts)
+                    findings = scan_sql_text(self.conn, "SELECT COUNT(x)" + tail, rules="rule02")
+                    self.assertEqual([f.allowed for f in findings], [False])
 
     def test_disjunction_also_blocks_not_in_and_min(self) -> None:
         where = "x IS NOT NULL AND window = 1 OR y = 11"

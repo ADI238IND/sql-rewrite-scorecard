@@ -232,6 +232,11 @@ def _is_join_boundary(tokens: list[Token], pos: int) -> bool:
     return is_word(tokens, pos, "JOIN")
 
 
+def _prefixed_name(tokens: list[Token], pos: int) -> bool:
+    """A name after a qualifier or parameter prefix cannot be a SQL keyword."""
+    return pos > 0 and tokens[pos - 1] in (("PUNCT", "."), ("OTHER", ":"), ("OTHER", "@"), ("OTHER", "$"))
+
+
 def _after_expression(tokens: list[Token], pos: int) -> bool:
     """A clause boundary or CASE terminator cannot occur where an operand is required."""
     if pos == 0:
@@ -239,9 +244,15 @@ def _after_expression(tokens: list[Token], pos: int) -> bool:
     kind, value = tokens[pos - 1]
     if kind == "OP" or (kind == "OTHER" and value != "?") or (kind == "PUNCT" and value != ")"):
         return False
+    if kind != "WORD" or _prefixed_name(tokens, pos - 1):
+        return True
+    if is_word(tokens, pos - 1, "LIKE", "GLOB", "MATCH", "REGEXP", "ESCAPE"):
+        # ELSE match END uses a column. A pattern operator (including NOT LIKE)
+        # still needs its right operand, even when the left side is a parameter.
+        return pos > 1 and is_word(tokens, pos - 2, "THEN", "ELSE") and not _prefixed_name(tokens, pos - 2)
     return not is_word(
         tokens, pos - 1, "WHERE", "ON", "HAVING", "AND", "OR", "NOT", "IS", "FROM", "BETWEEN", "COLLATE",
-        "IN", "LIKE", "GLOB", "MATCH", "REGEXP", "ESCAPE", "CASE", "WHEN", "THEN", "ELSE",
+        "IN", "CASE", "WHEN", "THEN", "ELSE",
     )
 
 
@@ -259,20 +270,18 @@ def _ends_clause(tokens: list[Token], pos: int) -> bool:
 
 def extract_clause_slices(tokens: list[Token], target_keywords: frozenset[str]) -> list[list[Token]]:
     clauses: list[list[Token]] = []
-    pos = 0
-    end = len(tokens)
-    depth = 0
-    while pos < end:
+    pos = depth = 0
+    while pos < len(tokens):
         if is_punct(tokens, pos, "("):
             depth += 1
         elif is_punct(tokens, pos, ")"):
             depth = max(0, depth - 1)
         elif depth == 0 and tokens[pos][0] == "WORD" and tokens[pos][1].upper() in target_keywords:
             stop_at_join = tokens[pos][1].upper() == "ON"
-            clause_start = pos + 1
-            pos = clause_start
+            pos += 1
+            clause_start = pos
             inner_depth = 0
-            while pos < end:
+            while pos < len(tokens):
                 if is_punct(tokens, pos, "("):
                     inner_depth += 1
                 elif is_punct(tokens, pos, ")"):
@@ -286,9 +295,8 @@ def extract_clause_slices(tokens: list[Token], target_keywords: frozenset[str]) 
                 ):
                     break
                 pos += 1
-            clause_tokens = tokens[clause_start:pos]
-            if clause_tokens:
-                clauses.append(clause_tokens)
+            if pos > clause_start:
+                clauses.append(tokens[clause_start:pos])
             continue
         pos += 1
     return clauses
@@ -332,8 +340,7 @@ def top_level_positions(tokens: list[Token]) -> list[int]:
         elif is_punct(tokens, idx, ")"):
             parens = max(0, parens - 1)
         elif not parens:
-            # A parameter name such as :case must not open a CASE expression.
-            if is_word(tokens, idx, "CASE") and not (idx and tokens[idx - 1] in (("OTHER", ":"), ("OTHER", "@"))):
+            if is_word(tokens, idx, "CASE") and not _prefixed_name(tokens, idx):
                 cases += 1
             elif cases and is_case_end(tokens, idx):
                 cases -= 1
