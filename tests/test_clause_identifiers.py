@@ -55,6 +55,20 @@ class TestClauseIdentifiers(unittest.TestCase):
                     tail = f" FROM t WHERE x IS NOT NULL AND y = {param}{suffix}"
                     self.check_count(tail, {param[1:]: 2}, safe=not suffix)
 
+    def test_operator_after_completed_parameter(self) -> None:
+        for param in ("$$", ":$", "@$", "#$", "$ns::", ":a::::", "$ns::$", ":or", ":case"):
+            for gap in (" ", "/**/"):
+                for op in ("OR", "AND"):
+                    with self.subTest(param=param, gap=gap, op=op):
+                        predicate = "y = 11" if op == "OR" else "y = 2"
+                        tail = f" FROM t WHERE x IS NOT NULL AND {param}{gap}{op} {predicate}"
+                        self.check_count(tail, {param[1:]: 1}, safe=op == "AND")
+
+    def test_long_dollar_name_is_a_single_parameter(self) -> None:
+        name = "$" * 1000
+        self.assertEqual(self.conn.execute("SELECT " + name, {name[1:]: 7}).fetchone(), (7,))
+        self.assertEqual(tokenize_sql(name + " OR"), [("BIND_NAME", name), ("WORD", "OR")])
+
     def test_non_ascii_column_name_does_not_end_where(self) -> None:
         for name in ("price€order", "lımıt", "unıon", "ıntersect"):
             self.conn.execute(f'ALTER TABLE t ADD COLUMN "{name}" INT DEFAULT 2')
