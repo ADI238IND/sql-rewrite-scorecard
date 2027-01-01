@@ -14,6 +14,38 @@ from sql_rewrite_scorecard.tokens import tokenize_sql
 
 
 class AliasIdentityTests(unittest.TestCase):
+    def test_empty_alias_is_distinct_from_an_unaliased_table(self) -> None:
+        with closing(sqlite3.connect(":memory:")) as conn:
+            conn.executescript("CREATE TABLE t(x INT NOT NULL); INSERT INTO t VALUES (1), (5);")
+            base = 'SELECT COUNT(*) FROM t CROSS JOIN t AS ""'
+            query = base + ' WHERE t.x = 1 OR "".x <> 1'
+            self.assertEqual(conn.execute(query).fetchone(), (3,))
+            self.assertEqual(conn.execute(base).fetchone(), (4,))
+            self.assertEqual(scan_sql_text(conn, query, rules="rule04"), [])
+
+    def test_empty_alias_hides_the_local_table_name(self) -> None:
+        with closing(sqlite3.connect(":memory:")) as conn:
+            conn.executescript(
+                "CREATE TABLE a(x INT); INSERT INTO a VALUES (NULL), (3);"
+                "CREATE TABLE b(x INT NOT NULL); INSERT INTO b VALUES (4);"
+            )
+            sql = 'SELECT (SELECT COUNT(b.x) FROM b AS "") FROM a AS b'
+            self.assertEqual(conn.execute(sql).fetchall(), [(1,)])
+            self.assertEqual(conn.execute(sql.replace("b.x", "*")).fetchall(), [(1,), (1,)])
+            self.assertEqual([f.allowed for f in scan_sql_text(conn, sql, rules="rule02")], [False])
+            local = sql.replace("b.x", '"".x')
+            self.assertEqual([f.allowed for f in scan_sql_text(conn, local, rules="rule02")], [True])
+
+    def test_guard_must_match_both_parts_of_a_reference(self) -> None:
+        with closing(sqlite3.connect(":memory:")) as conn:
+            conn.executescript('CREATE TABLE t("K" INT, k INT); INSERT INTO t VALUES (1, NULL), (2, 3);')
+            for guard, safe in (('"K"', False), ("K", True)):
+                with self.subTest(guard=guard):
+                    tail = f' FROM t AS "K" WHERE "K".{guard} IS NOT NULL'
+                    count = 'SELECT COUNT("K".k)'
+                    self.assertEqual(conn.execute(count + ", COUNT(*)" + tail).fetchone(), (1, 1 if safe else 2))
+                    self.assertEqual([f.allowed for f in scan_sql_text(conn, count + tail, rules="rule02")], [safe])
+
     def test_not_in_matches_both_aliases_and_checks_null_extension(self) -> None:
         with closing(sqlite3.connect(":memory:")) as conn:
             conn.executescript("CREATE TABLE b(x INT NOT NULL); INSERT INTO b VALUES (3);")

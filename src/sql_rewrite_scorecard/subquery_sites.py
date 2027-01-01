@@ -12,7 +12,7 @@ from functools import partial
 from sql_rewrite_scorecard.models import ColumnRef, JoinNode, NotInSite, QueryAnalysis, Token
 from sql_rewrite_scorecard.rule01_outer_filter import where_conjunct_spans
 from sql_rewrite_scorecard.select_targets import non_null_select_target
-from sql_rewrite_scorecard.sqlite_names import ref_key, sqlite_alias_key
+from sql_rewrite_scorecard.sqlite_names import ref_key, sqlite_name_key
 from sql_rewrite_scorecard.tokens import (
     FROM_STOP_KEYWORDS,
     JOIN_START_KEYWORDS,
@@ -135,17 +135,17 @@ def is_ref_filtered_not_null(
     A qualified column whose source has an alias is matched only by that alias,
     so a filter on another copy of the same table does not count.
     """
-    column_key = column.lower()
-    table_key = table.lower()
-    alias_key = sqlite_alias_key(alias) if alias is not None else None
+    column_key = sqlite_name_key(column)
+    table_key = sqlite_name_key(table)
+    alias_key = sqlite_name_key(alias) if alias is not None else None
     for qual, name in filter_refs:
-        if name.lower() != column_key:
+        if sqlite_name_key(name) != column_key:
             continue
         if qual is None:
             if source_count == 1:
                 return True
             continue
-        qual_key = sqlite_alias_key(qual)
+        qual_key = sqlite_name_key(qual)
         if alias_key is not None:
             if qual_key == alias_key:
                 return True

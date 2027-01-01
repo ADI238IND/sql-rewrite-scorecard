@@ -16,7 +16,7 @@ from sql_rewrite_scorecard.nullability import (
     is_shadowed_bool_column,
     resolve_column_ref,
 )
-from sql_rewrite_scorecard.sqlite_names import sqlite_alias_key
+from sql_rewrite_scorecard.sqlite_names import sqlite_name_key
 from sql_rewrite_scorecard.subquery_sites import is_ref_filtered_not_null, not_null_filtered_refs
 from sql_rewrite_scorecard.tokens import (
     CLAUSE_STOP_KEYWORDS,
@@ -109,7 +109,7 @@ def _resolve_order_alias(branch_tokens: list[Token], order_tokens: list[Token],)
     if not is_word(branch_tokens, 0, "SELECT"):
         return order_tokens, False
 
-    name = sqlite_alias_key(order_tokens[0][1])
+    name = sqlite_name_key(order_tokens[0][1])
     start = 1
 
     if is_word(branch_tokens, start, "DISTINCT", "ALL"):
@@ -166,12 +166,12 @@ def _resolve_order_alias(branch_tokens: list[Token], order_tokens: list[Token],)
             target = item[:-1]
 
         if alias is not None:
-            if sqlite_alias_key(alias) == name:
+            if sqlite_name_key(alias) == name:
                 alias_found = True
                 matches.append(target)
         else:
             ref = parse_bare_column_ref(item)
-            if ref is not None and sqlite_alias_key(ref[1]) == name:
+            if ref is not None and sqlite_name_key(ref[1]) == name:
                 matches.append(item)
 
     if not alias_found:

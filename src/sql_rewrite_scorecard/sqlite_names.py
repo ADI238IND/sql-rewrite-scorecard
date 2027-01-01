@@ -8,7 +8,7 @@ from sql_rewrite_scorecard.models import ColumnRef
 _ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
 
 
-def sqlite_alias_key(name: str) -> str:
+def sqlite_name_key(name: str) -> str:
     """SQLite folds ASCII letters only. For example, K matches k but K does not."""
     return name.translate(_ASCII_LOWER)
 
@@ -16,4 +16,4 @@ def sqlite_alias_key(name: str) -> str:
 def ref_key(ref: ColumnRef) -> ColumnRef:
     """Match the qualifier using the same key as the FROM binding."""
     qual, col = ref
-    return (sqlite_alias_key(qual) if qual is not None else None, col.lower())
+    return (sqlite_name_key(qual) if qual is not None else None, sqlite_name_key(col))
