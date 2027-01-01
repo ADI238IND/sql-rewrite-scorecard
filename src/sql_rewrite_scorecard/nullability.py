@@ -44,9 +44,9 @@ def validate_identifiers(table: str, column: str) -> None:
 def notnull_flag(conn: sqlite3.Connection, table: str, column: str) -> int | None:
     validate_identifiers(table, column)
     rows = conn.execute('SELECT name, "notnull" FROM pragma_table_info(?)', (table,)).fetchall()
-    target = column.lower()
+    target = sqlite_name_key(column)
     for name, notnull in rows:
-        if str(name).lower() == target:
+        if sqlite_name_key(str(name)) == target:
             if int(notnull):
                 return 1
             return 1 if _sqlite_check_forbids_null(conn, table, column) else 0
@@ -128,12 +128,12 @@ def load_schema_catalog(
     rows = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchall()
     for (raw_table,) in rows:
         table_name = str(raw_table)
-        table_key = table_name.lower()
+        table_key = sqlite_name_key(table_name)
         tables[table_key] = table_name
         col_map: dict[str, str] = {}
         for col_row in conn.execute("SELECT name FROM pragma_table_info(?)", (table_name,)).fetchall():
             col_name = str(col_row[0])
-            col_map[col_name.lower()] = col_name
+            col_map[sqlite_name_key(col_name)] = col_name
         columns[table_key] = col_map
     return tables, columns
 
@@ -151,12 +151,8 @@ def resolve_column_ref(
     tables: dict[str, str],
     columns: dict[str, dict[str, str]],
 ) -> tuple[str, str, str | None] | str:
-    # Physical column lookups require ASCII identifiers. Do not let Unicode
-    # folding turn an unsupported reference into a different, valid column.
-    if not ref[1].isascii():
-        return f"Blocked: could not verify non-ASCII column {ref[1]}."
     qual, col = ref
-    col_key = col.lower()
+    col_key = sqlite_name_key(col)
     if qual is not None:
         qual_key = sqlite_name_key(qual)
         exact_matches = [
@@ -196,7 +192,7 @@ def resolve_column_ref(
 
 
 def is_source_null_extended(node: JoinNode, table: str, alias: str | None) -> bool:
-    table_key = table.lower()
+    table_key = sqlite_name_key(table)
     alias_key = sqlite_name_key(alias) if alias is not None else None
     return any(matches_source(ref, table_key, alias_key) for ref in node.null_extended)
 
@@ -295,7 +291,7 @@ def inspect_column_nullability(
         is_not_null=flag == 1,
         is_null_extended=null_ext,
         error=None,
-        resolved_key=(table.lower(), col_name.lower(), sqlite_name_key(alias) if alias is not None else None),
+        resolved_key=(sqlite_name_key(table), sqlite_name_key(col_name), alias),
     )
 
 
@@ -400,13 +396,13 @@ def _check_forbids_null(tokens: list[Token], column: str) -> bool:
             conjuncts.append([])
             continue
         conjuncts[-1].append((kind, val))
-    target = [column.lower(), "is", "not", "null"]
+    target = [sqlite_name_key(column), "is", "not", "null"]
     for conjunct in conjuncts:
         unwrapped = unwrap_parens(conjunct)
         if (
             len(unwrapped) == 4
             and all(kind == "WORD" for kind, _ in unwrapped)
-            and [val.lower() for _, val in unwrapped] == target
+            and [sqlite_name_key(val) for _, val in unwrapped] == target
         ):
             return True
     return False

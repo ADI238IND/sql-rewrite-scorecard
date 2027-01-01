@@ -14,6 +14,25 @@ from sql_rewrite_scorecard.tokens import tokenize_sql
 
 
 class AliasIdentityTests(unittest.TestCase):
+    def test_quoted_alias_uses_only_the_named_columns_constraints(self) -> None:
+        for definition in ('"K" INT NOT NULL', 'K INT CHECK (K IS NOT NULL)'):
+            for columns in (f"{definition}, k INT", f"k INT, {definition}"):
+                with self.subTest(columns=columns), closing(sqlite3.connect(":memory:")) as conn:
+                    conn.executescript(
+                        "CREATE TABLE b(k INT NOT NULL); INSERT INTO b VALUES (4);"
+                        f'CREATE TABLE t({columns}); INSERT INTO t("K", k) VALUES (1, NULL), (2, 3);'
+                    )
+                    query = 'SELECT b.k FROM b WHERE b.k NOT IN (SELECT "has space".k FROM t AS "has space")'
+                    rewrite = (
+                        'SELECT b.k FROM b WHERE NOT EXISTS '
+                        '(SELECT 1 FROM t AS "has space" WHERE "has space".k = b.k)'
+                    )
+                    self.assertEqual(conn.execute(query).fetchall(), [])
+                    self.assertEqual(conn.execute(rewrite).fetchall(), [(4,)])
+                    self.assertEqual([f.allowed for f in scan_sql_text(conn, query, rules="rule01")], [False])
+                    count = 'SELECT COUNT("has space".k) FROM t AS "has space" WHERE "has space".K IS NOT NULL'
+                    self.assertEqual([f.allowed for f in scan_sql_text(conn, count, rules="rule02")], [True])
+
     def test_empty_alias_is_distinct_from_an_unaliased_table(self) -> None:
         with closing(sqlite3.connect(":memory:")) as conn:
             conn.executescript("CREATE TABLE t(x INT NOT NULL); INSERT INTO t VALUES (1), (5);")
