@@ -18,7 +18,8 @@ TOKEN_RE = re.compile(
     | (?P<DQUOTE>"(?:[^"]|"")*")
     | (?P<BQUOTE>`(?:[^`]|``)*`)
     | (?P<BRACKET>\[[^\]]*\])
-    | (?P<NUM>[0-9]+(?:\.[0-9]+)?)
+    | (?P<BIND_NAME>(?<=[:@$])[0-9][\w$]*)  # Keep the name in :1order together.
+    | (?P<NUM>[0-9]+(?:\.[0-9]*)?)
     | (?P<OP>==|<>|!=|<=|>=|=|<|>)
     | (?P<WORD>[^\W\d][\w$]*)
     | (?P<PUNCT>[(),;.])
@@ -102,10 +103,13 @@ def split_sql_statements(sql: str) -> list[tuple[int, str]]:
 
 
 def is_word(tokens: list[Token], idx: int, *words: str) -> bool:
+    """Match keywords, excluding parameter names and qualified identifiers."""
     if idx >= len(tokens):
         return False
     kind, val = tokens[idx]
-    return kind == "WORD" and val.upper() in words
+    if kind != "WORD" or val.upper() not in words:
+        return False
+    return idx == 0 or tokens[idx - 1] not in (("PUNCT", "."), ("OTHER", ":"), ("OTHER", "@"), ("OTHER", "$"))
 
 
 def is_punct(tokens: list[Token], idx: int, ch: str) -> bool:
@@ -232,11 +236,6 @@ def _is_join_boundary(tokens: list[Token], pos: int) -> bool:
     return is_word(tokens, pos, "JOIN")
 
 
-def _prefixed_name(tokens: list[Token], pos: int) -> bool:
-    """A name after a qualifier or parameter prefix cannot be a SQL keyword."""
-    return pos > 0 and tokens[pos - 1] in (("PUNCT", "."), ("OTHER", ":"), ("OTHER", "@"), ("OTHER", "$"))
-
-
 def _after_expression(tokens: list[Token], pos: int) -> bool:
     """A clause boundary or CASE terminator cannot occur where an operand is required."""
     if pos == 0:
@@ -244,12 +243,12 @@ def _after_expression(tokens: list[Token], pos: int) -> bool:
     kind, value = tokens[pos - 1]
     if kind == "OP" or (kind == "OTHER" and value != "?") or (kind == "PUNCT" and value != ")"):
         return False
-    if kind != "WORD" or _prefixed_name(tokens, pos - 1):
+    if kind != "WORD":
         return True
     if is_word(tokens, pos - 1, "LIKE", "GLOB", "MATCH", "REGEXP", "ESCAPE"):
         # ELSE match END uses a column. A pattern operator (including NOT LIKE)
         # still needs its right operand, even when the left side is a parameter.
-        return pos > 1 and is_word(tokens, pos - 2, "THEN", "ELSE") and not _prefixed_name(tokens, pos - 2)
+        return pos > 1 and is_word(tokens, pos - 2, "THEN", "ELSE")
     return not is_word(
         tokens, pos - 1, "WHERE", "ON", "HAVING", "AND", "OR", "NOT", "IS", "FROM", "BETWEEN", "COLLATE",
         "IN", "CASE", "WHEN", "THEN", "ELSE",
@@ -276,7 +275,7 @@ def extract_clause_slices(tokens: list[Token], target_keywords: frozenset[str]) 
             depth += 1
         elif is_punct(tokens, pos, ")"):
             depth = max(0, depth - 1)
-        elif depth == 0 and tokens[pos][0] == "WORD" and tokens[pos][1].upper() in target_keywords:
+        elif depth == 0 and is_word(tokens, pos, *target_keywords):
             stop_at_join = tokens[pos][1].upper() == "ON"
             pos += 1
             clause_start = pos
@@ -340,7 +339,7 @@ def top_level_positions(tokens: list[Token]) -> list[int]:
         elif is_punct(tokens, idx, ")"):
             parens = max(0, parens - 1)
         elif not parens:
-            if is_word(tokens, idx, "CASE") and not _prefixed_name(tokens, idx):
+            if is_word(tokens, idx, "CASE"):
                 cases += 1
             elif cases and is_case_end(tokens, idx):
                 cases -= 1

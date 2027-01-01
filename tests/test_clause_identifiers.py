@@ -33,6 +33,35 @@ class TestClauseIdentifiers(unittest.TestCase):
                     self.assertEqual(fetch_rows(self.conn, "SELECT COUNT(*)" + tail), [(2,)])
                     self.assertEqual([f.allowed for f in scan_sql_text(self.conn, sql, rules="rule02")], [False])
 
+    def test_parameter_names_do_not_truncate_where(self) -> None:
+        names = "where group having window order limit union intersect except fetch offset for and or case end between"
+        for prefix in (":", "@", "$", "$ns::", ":1", "@2", "$3", "$ns::4"):
+            for name in names.split():
+                param = prefix + name
+                for guard in ("1", ":case"):
+                    for suffix in ("", " OR y = 11"):
+                        with self.subTest(param=param, guard=guard, suffix=suffix):
+                            tail = f" FROM t WHERE {guard} AND x IS NOT NULL AND y = {param}{suffix}"
+                            self.check_count(tail, {"case": 1, param[1:]: 2}, safe=not suffix)
+
+    def test_numeric_literals_and_numbered_parameters_before_or(self) -> None:
+        for value in ("2.", "2. /* decimal */", "2.0", "2.e0", ":1", "@2", "$3"):
+            with self.subTest(value=value):
+                tail = f" FROM t WHERE x IS NOT NULL AND y = {value} OR y = 11"
+                self.check_count(tail, {"1": 2, "2": 2, "3": 2}, safe=False)
+
+    def check_count(self, tail: str, params: dict[str, int], *, safe: bool) -> None:
+        counts = self.conn.execute("SELECT COUNT(x), COUNT(*)" + tail, params).fetchone()
+        self.assertEqual(counts, (1, 1 if safe else 2))
+        findings = scan_sql_text(self.conn, "SELECT COUNT(x)" + tail, rules="rule02")
+        self.assertEqual([f.allowed for f in findings], [safe])
+
+    def test_parameter_in_select_is_not_a_where_clause(self) -> None:
+        sql = "SELECT COUNT(x), :where AND x IS NOT NULL AND y > 0 FROM t"
+        self.assertEqual(self.conn.execute(sql, {"where": 1}).fetchone()[0], 1)
+        self.assertEqual(extract_clause_slices(tokenize_sql(sql), frozenset({"WHERE"})), [])
+        self.assertEqual([f.allowed for f in scan_sql_text(self.conn, sql, rules="rule02")], [False])
+
     def test_in_can_take_an_unquoted_table_name(self) -> None:
         tail = " FROM t WHERE x IS NOT NULL AND y IN window OR y = 11"
         sql = "SELECT COUNT(x)" + tail
