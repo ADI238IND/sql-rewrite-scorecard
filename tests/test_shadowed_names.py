@@ -29,6 +29,17 @@ class TestShadowedNames(unittest.TestCase):
     def allowed(self, query: str) -> list[bool]:
         return [f.allowed for f in scan_sql_text(self.conn, query)]
 
+    def test_generated_columns_shadow_boolean_literals(self) -> None:
+        for storage in ("VIRTUAL", "STORED"):
+            with self.subTest(storage=storage):
+                ddl = f"CREATE TABLE t (x INT, true INT AS (x) {storage}, y INT AS (1) {storage} NOT NULL)"
+                self.conn.execute(ddl)
+                self.conn.execute("INSERT INTO t (x) VALUES (NULL), (1)")
+                self.assertEqual(fetch_rows(self.conn, "SELECT COUNT(true), COUNT(*) FROM t"), [(1, 2)])
+                self.assertEqual(self.allowed("SELECT COUNT(true) FROM t"), [False])
+                self.assertEqual(self.allowed("SELECT COUNT(y) FROM t"), [True])
+                self.conn.execute("DROP TABLE t")
+
     def test_count_of_a_shadowed_name_is_blocked(self) -> None:
         for query in (
             "WITH orders AS (SELECT * FROM loose) SELECT count(orders.id) FROM orders",

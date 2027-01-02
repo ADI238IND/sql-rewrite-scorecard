@@ -43,7 +43,7 @@ def validate_identifiers(table: str, column: str) -> None:
 
 def notnull_flag(conn: sqlite3.Connection, table: str, column: str) -> int | None:
     validate_identifiers(table, column)
-    rows = conn.execute('SELECT name, "notnull" FROM pragma_table_info(?)', (table,)).fetchall()
+    rows = conn.execute('SELECT name, "notnull" FROM pragma_table_xinfo(?) WHERE hidden != 1', (table,)).fetchall()
     target = sqlite_name_key(column)
     for name, notnull in rows:
         if sqlite_name_key(str(name)) == target:
@@ -131,7 +131,9 @@ def load_schema_catalog(
         table_key = sqlite_name_key(table_name)
         tables[table_key] = table_name
         col_map: dict[str, str] = {}
-        for col_row in conn.execute("SELECT name FROM pragma_table_info(?)", (table_name,)).fetchall():
+        # Include generated columns (2 and 3), but keep virtual-table hidden columns out.
+        query = "SELECT name FROM pragma_table_xinfo(?) WHERE hidden != 1"
+        for col_row in conn.execute(query, (table_name,)):
             col_name = str(col_row[0])
             col_map[sqlite_name_key(col_name)] = col_name
         columns[table_key] = col_map
