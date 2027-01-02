@@ -9,6 +9,7 @@ import unittest
 
 from schema_gate import scan_sql_text
 
+from sql_rewrite_scorecard.nullability import load_schema_catalog, notnull_flag
 from tests._helpers import fetch_rows, load_db
 
 
@@ -39,6 +40,23 @@ class TestShadowedNames(unittest.TestCase):
                 self.assertEqual(self.allowed("SELECT COUNT(true) FROM t"), [False])
                 self.assertEqual(self.allowed("SELECT COUNT(y) FROM t"), [True])
                 self.conn.execute("DROP TABLE t")
+
+    def test_generated_kelvin_sign_is_distinct_from_k(self) -> None:
+        generated = '"K" INT AS (1) VIRTUAL NOT NULL'
+        for columns in (f"{generated}, k INT", f"k INT, {generated}"):
+            with self.subTest(columns=columns):
+                self.conn.execute("DROP TABLE IF EXISTS t")
+                self.conn.execute(f"CREATE TABLE t ({columns})")
+                self.conn.execute("INSERT INTO t(k) VALUES (NULL), (2)")
+                self.assertEqual(fetch_rows(self.conn, "SELECT COUNT(k), COUNT(*) FROM t"), [(1, 2)])
+                self.assertEqual(self.allowed("SELECT COUNT(k) FROM t"), [False])
+                self.assertEqual(notnull_flag(self.conn, "t", "K"), 0)
+                _, catalog = load_schema_catalog(self.conn)
+                self.assertEqual(catalog["t"], {"k": "k", "K": "K"})
+
+    def test_ascii_case_matches_generated_column(self) -> None:
+        self.conn.execute('CREATE TABLE t(x INT, "K" INT AS (1) VIRTUAL NOT NULL)')
+        self.assertEqual(self.allowed("SELECT COUNT(k) FROM t"), [True])
 
     def test_count_of_a_shadowed_name_is_blocked(self) -> None:
         for query in (
